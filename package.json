@@ -10,8 +10,6 @@
   },
   "type": "module",
   "dependencies": {
-    "@fontsource/dm-sans": "^5.3.1",
-    "@fontsource/instrument-serif": "^5.3.1",
     "@tailwindcss/postcss": "^4.3.5",
     "cheerio": "^1.2.0",
     "csv-parse": "^7.0.3",
