@@ -10,7 +10,6 @@ export function isView(value?: string): value is View { return !!value && Object
 type Run = <T = unknown>(action: string, fields?: object) => Promise<T>;
 const pageSize = 7;
 const date = (value: string) => new Intl.DateTimeFormat("en-US",{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit",timeZone:"UTC",timeZoneName:"short"}).format(new Date(value));
-const initials = (name: string) => name.trim().split(/[ &]+/).slice(0,2).map(v => v[0]?.toUpperCase()).join("");
 function readFile(file: File): Promise<string> {
   return new Promise((resolve,reject) => {
     const reader = new FileReader();
@@ -103,12 +102,6 @@ export function Workspace({ initial, initialMode, initialView, gmailNotice, publ
   const failures = data.history.filter(h => ["Failed","Uncertain"].includes(h.result)).length;
   const locationText = [target.city,target.region,target.country].filter(Boolean).join(", ");
   const title = { Overview:"Buyer pipeline", Discover:"Discover buyers", Leads:"Buyer leads", Outreach:"Outreach" }[view];
-  const description = {
-    Overview:"Review buyer evidence and decide who to contact next.",
-    Discover:"Search for retailers, wellness stores, wholesalers, distributors, and potential importers.",
-    Leads:"Review sources, update contacts, and select business recipients.",
-    Outreach:"Preview your introduction, attach a catalog, and review send results."
-  }[view];
   async function importCsv(file?: File) {
     if (!file) return;
     try {
@@ -118,58 +111,74 @@ export function Workspace({ initial, initialMode, initialView, gmailNotice, publ
     } catch { /* The workspace displays the error. */ }
   }
   return <div className="shell">
-    <aside className="sidebar">
-      <a className="brand" href={path("Overview")} onClick={e => { e.preventDefault();go("Overview"); }}><span className="brand-mark"><Globe2 size={23}/></span><span><strong>Trade Desk</strong><small>Export workspace</small></span></a>
-      <div className="nav-group">
-        <div className="nav-label">Workspace</div>
-        <nav aria-label="Workspace">{(Object.keys(nav) as View[]).map(item => {
-          const Icon = nav[item];
-          return <a key={item} href={path(item)} aria-current={view === item ? "page" : undefined} className={view === item ? "nav-active" : ""} onClick={e => { if (!(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)) { e.preventDefault();go(item); } }}><Icon size={19}/>{item}{item===view && <ChevronRight className="nav-chevron" size={15}/>}</a>;
-        })}</nav>
+    <header className="site-header">
+      <div className="topbar">
+        <a className="brand" href={path("Overview")} onClick={e => { e.preventDefault();go("Overview"); }}>
+          <span className="brand-mark"><Globe2 size={22}/></span>Trade Desk
+        </a>
+        <nav aria-label="Workspace">
+          {(Object.keys(nav) as View[]).map(item => {
+            const Icon = nav[item];
+            return <a key={item} href={path(item)} aria-current={view === item ? "page" : undefined}
+              onClick={event => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                go(item);
+              }}><Icon size={17}/>{item}</a>;
+          })}
+        </nav>
+        <div className="mode-controls">
+          {publicDemo ? <button className="mode-picker" onClick={() => setHelp(true)}>
+            <FlaskConical size={16}/> Demo mode <CircleHelp size={15}/>
+          </button> : <>
+            <label className="mode-picker"><FlaskConical size={16}/>
+              <select aria-label="Workspace mode" value={mode} disabled={busy} onChange={e => void switchMode(e.target.value as Mode,view)}>
+                <option value="demo">Demo mode</option><option value="live">Live mode</option>
+              </select><ChevronDown size={15}/>
+            </label>
+            {mode==="demo" && <button className="row-link" aria-label="Workflow guide" onClick={() => setHelp(true)}><CircleHelp size={19}/></button>}
+          </>}
+        </div>
       </div>
-      <div className="side-bottom">
-        <button className="help-link" onClick={() => setHelp(true)}><CircleHelp size={19}/> Workflow guide</button>
-        <div className="workspace-id"><span className="workspace-avatar">{mode==="demo" ? "D" : "L"}</span><div><strong>{mode === "demo" ? "Demo workspace" : "Live workspace"}</strong><small>{mode === "demo" ? "Fictional lead data" : "Business lead data"}</small></div></div>
-      </div>
-    </aside>
-    <div className="body">
-      <header className="topbar"><div className="breadcrumb">Workspace <ChevronRight size={15}/> <strong>{view}</strong></div>
-        <label className="mode-picker"><FlaskConical size={16}/><select aria-label="Workspace mode" value={mode} disabled={busy} onChange={e => void switchMode(e.target.value as Mode,view)}><option value="demo">Demo mode</option>{!publicDemo && <option value="live">Live mode</option>}</select><ChevronDown size={15}/></label>
-      </header>
+    </header>
       <main className="main">
         <section className="page-header">
-          <div><div className="context"><MapPin size={16}/>{locationText}<span className="context-dot"/> {target.product}</div><h1>{title}</h1><p>{description}</p></div>
+          <div>
+            <h1>{title}</h1>
+            {view === "Overview" && <button className="context" onClick={() => go("Discover")}>
+              <MapPin size={16}/>{locationText}<span className="context-dot"/>{target.product}<ChevronRight size={15}/>
+            </button>}
+          </div>
           {(view === "Overview" || view === "Leads") && <div className="header-actions"><button className="button secondary" onClick={() => setEdit("new")}><Plus size={17}/> Add lead</button><button className="button primary" onClick={() => go("Discover")}><Search size={17}/> Discover buyers</button></div>}
         </section>
-        {mode === "demo" && <div className="mode-band"><FlaskConical size={18}/><span><strong>Demo workspace.</strong> Leads are fictional and outreach is simulated.{publicDemo && " Changes are saved in this browser."}</span><button onClick={() => setHelp(true)}>How it works <ArrowRight size={16}/></button></div>}
         {(notice || error) && <div role={error ? "alert" : "status"} className={"feedback "+(error ? "feedback-error" : "")}>{error || notice}<button aria-label="Dismiss message" onClick={() => {setError("");setNotice("");}}><X size={18}/></button></div>}
         {view === "Overview" && <section className="metrics" aria-label="Pipeline counts">
-          <Metric icon={<UsersRound size={17}/>} label="Leads found" value={data.leads.length} context="All saved buyers" prominent onClick={() => go("Leads")}/>
-          <Metric icon={<ClipboardCheck size={17}/>} label="Needs review" value={needs} context="Evidence or contact check" onClick={() => go("Leads","Needs review")}/>
-          <Metric icon={<ShieldCheck size={17}/>} label="Ready to contact" value={ready} context="Reviewed business contacts" onClick={() => go("Leads","Ready")}/>
-          <Metric icon={<Send size={17}/>} label={mode==="demo" ? "Simulated sends" : "Successful sends"} value={sent} context={mode==="demo" ? "Demo send history" : "Accepted by Gmail"} onClick={() => go("Outreach","",true)}/>
-          <Metric icon={<Activity size={17}/>} label="Send failures" value={failures} context="Failed or uncertain" onClick={() => go("Outreach","",true)}/>
+          <Metric icon={<UsersRound size={17}/>} label="Leads found" value={data.leads.length} prominent onClick={() => go("Leads")}/>
+          <Metric icon={<ClipboardCheck size={17}/>} label="Needs review" value={needs} onClick={() => go("Leads","Needs review")}/>
+          <Metric icon={<ShieldCheck size={17}/>} label="Ready to contact" value={ready} onClick={() => go("Leads","Ready")}/>
+          <Metric icon={<Send size={17}/>} label={mode==="demo" ? "Simulated sends" : "Successful sends"} value={sent} onClick={() => go("Outreach","",true)}/>
+          <Metric icon={<Activity size={17}/>} label="Failed or uncertain" value={failures} onClick={() => go("Outreach","",true)}/>
         </section>}
         {(view === "Overview" || view === "Leads") && <LeadTable key={mode+view+status+String(filterTarget)} data={data} selected={selected} setSelected={setSelected} status={status} mode={mode}
-          open={setEdit} startOutreach={() => go("Outreach")} busy={busy} importCsv={() => csvInput.current?.click()} target={filterTarget ? target : null}/>}
+          open={setEdit} startOutreach={() => go("Outreach")} busy={busy} importCsv={() => csvInput.current?.click()} clearTarget={()=>setFilterTarget(false)} target={filterTarget ? target : null}/>}
         {view === "Discover" && <Discover key={mode} mode={mode} data={data} target={target} setTarget={setTarget} run={run} busy={busy} onLeads={() => { go("Leads");setFilterTarget(true); }}/>}
         {view === "Outreach" && <Outreach key={mode+String(historyFirst)} data={data} mode={mode} selected={selected} setSelected={setSelected} run={run} busy={busy} back={() => go("Leads","Ready")} setNotice={setNotice} setError={setError} historyFirst={historyFirst} publicDemo={publicDemo}/>}
         <input hidden ref={csvInput} aria-label="CSV file" type="file" accept=".csv,text/csv" onChange={e => { void importCsv(e.target.files?.[0]);e.target.value=""; }}/>
+        {mode === "demo" && <p className="demo-note">Fictional buyers · Simulated outreach{publicDemo && " · Saved in this browser"}</p>}
       </main>
-    </div>
     {edit && <Modal title={edit === "new" ? "Add buyer lead" : edit.company} panel onClose={() => setEdit(null)}>
       <LeadEditor value={edit} mode={mode} target={target} run={run} busy={busy} onSave={note => {setEdit(null);setNotice(note);}}/>
     </Modal>}
     {help && <Modal title="Houston demo walkthrough" onClose={() => setHelp(false)}>
-      <ol className="walkthrough"><li>Run Discover for singing bowls in Houston, Texas to see the search queries and fictional matches.</li><li>Open a lead in the buyer table. Review its product evidence, contact checks, and business classification.</li><li>Select a ready lead, open Outreach, and add the sample PDF. Preview and confirm the simulated send.</li><li>Open send history to review the recipient, subject, timestamp, and result.</li></ol>
+      <p>Fictional buyers and simulated sends.{publicDemo && " Changes are saved in this browser."}</p><ol className="walkthrough"><li>Run Discover for singing bowls in Houston, Texas to see the search queries and fictional matches.</li><li>Open a lead in the buyer table. Review its product evidence, contact checks, and business classification.</li><li>Select a ready lead, open Outreach, and add the sample PDF. Preview and confirm the simulated send.</li><li>Open send history to review the recipient, subject, timestamp, and result.</li></ol>
       <button className="button primary" onClick={() => {setHelp(false);go("Discover");}}>Go to Discover <ArrowRight size={16}/></button>
     </Modal>}
   </div>;
 }
 
-function Metric({ icon,label,value,context,prominent,onClick }: { icon: ReactNode; label: string; value: number; context: string; prominent?: boolean; onClick: () => void }) {
+function Metric({ icon,label,value,prominent,onClick }: { icon: ReactNode; label: string; value: number; prominent?: boolean; onClick: () => void }) {
   return <button className={"metric "+(prominent ? "metric-main" : "")} onClick={onClick}>
-    <span className="metric-label">{icon}{label}</span><strong>{value}</strong><span className="metric-context">{context}</span>
+    <span className="metric-label">{icon}{label}</span><strong>{value}</strong>
   </button>;
 }
 
@@ -193,14 +202,22 @@ function exportCsv(rows: Lead[], data: Snapshot, mode: Mode) {
   const anchor = document.createElement("a");anchor.href=url;anchor.download=`buyer-leads-${mode}.csv`;anchor.click();setTimeout(() => URL.revokeObjectURL(url),1000);
 }
 
-function LeadTable({data,selected,setSelected,status,mode,open,startOutreach,busy,importCsv,target}: {
+function LeadTable({data,selected,setSelected,status,mode,open,startOutreach,busy,importCsv,target,clearTarget}: {
   data: Snapshot; selected:string[]; setSelected:(ids:string[])=>void; status:string; mode:Mode;
-  open:(lead:Lead)=>void; startOutreach:()=>void; busy:boolean; importCsv:()=>void; target:Target|null;
+  open:(lead:Lead)=>void; startOutreach:()=>void; busy:boolean; importCsv:()=>void; clearTarget:()=>void; target:Target|null;
 }) {
   const [query,setQuery] = useState("");
   const [filter,setFilter] = useState(status);
   const [type,setType] = useState("");
   const [match,setMatch] = useState("");
+  const [showFilters,setShowFilters] = useState(Boolean(status));
+  const filterCount = [filter,type,match].filter(Boolean).length;
+  function clearFilters() {
+    setFilter("");
+    setType("");
+    setMatch("");
+    setPage(0);
+  }
   const [order,setOrder] = useState(0);
   const [page,setPage] = useState(0);
   const q = query.trim().toLowerCase();
@@ -218,34 +235,45 @@ function LeadTable({data,selected,setSelected,status,mode,open,startOutreach,bus
   const pageIds = visible.map(l=>l.id);
   const allChecked = pageIds.length>0 && pageIds.every(id=>selected.includes(id));
   const eligible = data.leads.filter(l => selected.includes(l.id) && l.reviewed && l.classification==="Business" && readyContact(l,data.suppression));
-  return <section className="lead-panel" aria-labelledby="buyer-list">
-    <div className="section-top"><div><h2 id="buyer-list">Buyer leads <span className="table-count">{rows.length}</span></h2><p>{target ? `Discovery results for ${target.product} · ${target.city || target.region || target.country}` : "Review evidence and contact details before outreach."}</p></div>
-      <div className="panel-actions"><button className="button secondary" disabled={busy} onClick={importCsv}><Upload size={16}/> Import CSV</button><button className="button secondary" disabled={!rows.length} onClick={() => exportCsv(rows,data,mode)}><ArrowDownToLine size={16}/> Export CSV</button></div>
-    </div>
+  return <section className="lead-panel" aria-label="Buyer leads">
+    {target && <div className="selection-bar">
+      <span>{target.product} · {[target.city,target.region,target.country].filter(Boolean).join(", ")}</span>
+      <button className="text-button" onClick={clearTarget}>Show all leads</button>
+    </div>}
     <div className="table-tools">
-      <label className="search-box"><Search size={17}/><input aria-label="Search leads" placeholder="Search company, email, or city…" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label>
+      <label className="search-box"><Search size={17}/><input type="search" aria-label="Search leads" placeholder="Search leads…" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label>
+      <button className="button secondary" aria-expanded={showFilters} aria-controls="lead-filters" onClick={()=>setShowFilters(!showFilters)}>
+        <ListFilter size={16}/> Filters{filterCount > 0 && " ("+filterCount+")"}
+      </button>
+      <div className="panel-actions">
+        <button className="text-button" disabled={busy} onClick={importCsv}><Upload size={16}/> Import CSV</button>
+        <button className="text-button" disabled={!rows.length} onClick={() => exportCsv(rows,data,mode)}><ArrowDownToLine size={16}/> Export CSV</button>
+      </div>
+    </div>
+    <div id="lead-filters" hidden={!showFilters}>
       <div className="filter-group">
-        <label className="filter"><ListFilter size={16}/><select aria-label="Lead status" value={filter} onChange={e=>{setFilter(e.target.value);setPage(0);}}><option value="">All statuses</option>{["Ready","Needs review","Contacted","Suppressed"].map(s=><option key={s}>{s}</option>)}</select><ChevronDown size={15}/></label>
+        <label className="filter"><select aria-label="Lead status" value={filter} onChange={e=>{setFilter(e.target.value);setPage(0);}}><option value="">All statuses</option>{["Ready","Needs review","Contacted","Suppressed"].map(s=><option key={s}>{s}</option>)}</select><ChevronDown size={15}/></label>
         <label className="filter"><select aria-label="Buyer type" value={type} onChange={e=>{setType(e.target.value);setPage(0);}}><option value="">All buyer types</option>{buyerTypes.map(t=><option key={t}>{t}</option>)}</select><ChevronDown size={15}/></label>
         <label className="filter"><select aria-label="Evidence type" value={match} onChange={e=>{setMatch(e.target.value);setPage(0);}}><option value="">All evidence</option><option value="direct">Direct match</option><option value="related">Related category</option></select><ChevronDown size={15}/></label>
+        {filterCount > 0 && <button className="text-button" onClick={clearFilters}>Reset filters</button>}
       </div>
     </div>
     {!!selected.length && <div className="selection-bar"><span>{selected.length} selected · {eligible.length} eligible</span><button className="text-button" onClick={()=>setSelected([])}>Clear selection</button><button className="button primary" disabled={!eligible.length} onClick={()=>{setSelected(eligible.map(l=>l.id));startOutreach();}}>Compose outreach <ArrowRight size={16}/></button></div>}
     <div className="table-scroll" tabIndex={0} role="region" aria-label="Buyer lead table">
       <table className="buyer-table"><thead><tr><th className="check-cell"><input type="checkbox" aria-label="Select leads on this page" checked={allChecked} onChange={e=>setSelected(e.target.checked ? [...new Set([...selected,...pageIds])] : selected.filter(id=>!pageIds.includes(id)))}/></th>
       <th aria-sort={order===1?"ascending":order===-1?"descending":"none"}><button className="sort" onClick={()=>{setOrder(order===1?-1:1);setPage(0);}}>Company <ArrowUpDown size={14}/></button></th><th className="desktop-column">Buyer type</th><th className="desktop-column">Product evidence</th><th className="desktop-column">Business email</th><th>Status</th><th><span className="sr-only">Review lead</span></th></tr></thead>
-      <tbody>{visible.map((lead,i)=>{
+      <tbody>{visible.map(lead=>{
         const contact = readyContact(lead,data.suppression) || lead.contacts.find(c=>c.email);
         const direct = lead.evidence.some(e=>e.direct);
         return <tr key={lead.id}>
           <td className="check-cell"><input type="checkbox" aria-label={"Select "+lead.company} checked={selected.includes(lead.id)} onChange={e=>setSelected(e.target.checked ? [...selected,lead.id] : selected.filter(id=>id!==lead.id))}/></td>
-          <td><button className="company" onClick={()=>open(lead)}><span className={"company-logo tone-"+(i%4)} aria-hidden="true">{initials(lead.company)}</span><span><strong>{lead.company}</strong><small>{[lead.city,lead.region==="Texas"?"TX":lead.region].filter(Boolean).join(", ") || lead.country}</small><small className="mobile-evidence">{direct?"Direct match":lead.evidence.length?"Related category":"No source"}</small></span></button></td>
-          <td className="desktop-column">{lead.buyerType}</td><td className="desktop-column"><Badge text={direct?"Direct match":lead.evidence.length?"Related category":"No source"}/></td>
-          <td className="desktop-column">{contact ? <><span className="email">{contact.email}</span><small className="email-check">{contact.validation==="Demo address" && <Check size={14}/>} {contact.validation}</small></> : <span className="missing">— Missing email</span>}</td>
+          <td><button className="company" onClick={()=>open(lead)}><span><strong>{lead.company}</strong><small>{[lead.city,lead.region==="Texas"?"TX":lead.region].filter(Boolean).join(", ") || lead.country}</small><small className="mobile-evidence">{direct?"Direct match":lead.evidence.length?"Related category":"No source"}</small></span></button></td>
+          <td className="desktop-column">{lead.buyerType}</td><td className="desktop-column">{direct ? <span className="match"><Check size={16}/>Direct match</span> : <span className="quiet">{lead.evidence.length?"Related category":"No source"}</span>}</td>
+          <td className="desktop-column">{contact ? <><span className="email">{contact.email}</span>{contact.validation!=="Demo address" && <small>{contact.validation}</small>}</> : <span className="missing">— Missing email</span>}</td>
           <td><Badge text={statusOf(lead)}/></td><td><button className="row-link" aria-label={"Review "+lead.company} onClick={()=>open(lead)}><ChevronRight size={19}/></button></td>
         </tr>;
       })}</tbody></table>
-      {!rows.length && <div className="empty"><Inbox size={28}/><strong>No leads found</strong><p>{data.leads.length?"Try a different search or clear the filters.":"Run discovery, import a CSV, or add a lead manually."}</p>{!!data.leads.length&&<button className="button secondary" onClick={()=>{setQuery("");setFilter("");setMatch("");setType("");setPage(0);}}>Clear filters</button>}</div>}
+      {!rows.length && <div className="empty"><Inbox size={28}/><strong>No leads found</strong><p>{data.leads.length?"Try a different search or clear the filters.":"Run discovery, import a CSV, or add a lead manually."}</p>{!!data.leads.length&&<button className="button secondary" onClick={()=>{setQuery("");clearFilters();}}>Clear filters</button>}</div>}
     </div>
     <footer className="table-footer"><span>{rows.length ? `Showing ${index*pageSize+1}–${index*pageSize+visible.length} of ${rows.length} leads` : "0 leads"}</span><div><button aria-label="Previous page" disabled={index===0} onClick={()=>setPage(index-1)}><ChevronLeft size={17}/></button><span>Page {index+1} of {lastPage+1}</span><button aria-label="Next page" disabled={index===lastPage} onClick={()=>setPage(index+1)}><ChevronRight size={17}/></button></div></footer>
   </section>;
@@ -310,37 +338,47 @@ function LeadEditor({value,mode,target,run,busy,onSave}:{value:Lead|"new";mode:M
     catch (error) {setLocal((error as Error).message);}
   }
   return <form onSubmit={save} className="form-stack editor">
-    {mode==="demo"&&<p className="quiet">Demo record · outreach stays in simulation.</p>}
+    <details className="fold" open={!old}>
+      <summary>{old ? "Edit company and location" : "Company details"}</summary>
+      <div className="form-stack">
     <Field label="Company name" value={lead.company} onChange={s=>change("company",s)} required/>
     <Field label="Website" value={lead.website} onChange={s=>change("website",s)} placeholder="https://company.com"/>
     <div className="form-grid">{(["product","country","region","city"] as const).map(key=><Field key={key} label={{product:"Product",country:"Country",region:"State or region",city:"City"}[key]} value={lead[key]} onChange={s=>change(key,s)}/>)}</div>
+      </div>
+    </details>
     <div className="editor-section"><h3>Product evidence</h3>
       {lead.evidence.map((e,i)=><div className="evidence-entry" key={i}><Badge text={e.direct?"Direct match":"Related category"}/><p>{e.note}</p>{e.url&&<a href={e.url} target="_blank" rel="noreferrer">Open source <ExternalLink size={14}/></a>}</div>)}
+      <details className="fold" open={!lead.evidence.length}><summary>Add evidence</summary><div className="form-stack">
       <Field label="Add source URL" value={source} onChange={setSource} placeholder="Company page, directory, or trade show"/>
       <Area label="Matching evidence" value={note} onChange={setNote}/>
       <label className="checkbox-label"><input type="checkbox" checked={direct} onChange={e=>setDirect(e.target.checked)}/> Source directly mentions the product</label>
+      </div></details>
     </div>
     <div className="editor-section"><h3>Business contacts</h3>
       {lead.contacts.map((contact,i)=><div className="contact-fields" key={i}>
         <div className="form-grid"><Field label="Contact name" value={contact.name} onChange={s=>updateContact(i,"name",s)}/><Field label="Phone" value={contact.phone} onChange={s=>updateContact(i,"phone",s)}/></div>
         <Field label="Business email" value={contact.email} onChange={s=>updateContact(i,"email",s)}/>
+        <details className="fold"><summary>Contact source and options</summary><div className="form-stack">
         <Field label="Contact source URL" value={contact.source} onChange={s=>updateContact(i,"source",s)}/>
         {contact.source && /^https?:\/\//.test(contact.source) && <a className="text-button" href={contact.source} target="_blank" rel="noreferrer">Open contact source <ExternalLink size={14}/></a>}
-        {old && <Badge text={contact.validation}/>}
         <button type="button" className="text-button" onClick={()=>setLead({...lead,contacts:lead.contacts.filter((_,index)=>index!==i)})}>Remove contact</button>
+        </div></details>
+        {old && <Badge text={contact.validation}/>}
       </div>)}
       <button type="button" className="button secondary" onClick={()=>setLead({...lead,contacts:[...lead.contacts,{...blankContact}]})}><Plus size={16}/> Add contact</button>
-      <label className="checkbox-label"><input type="checkbox" checked={recheck} onChange={e=>setRecheck(e.target.checked)}/> Recheck email on save</label>
-      <p className="quiet">Syntax and domain MX checks do not establish that a mailbox exists.</p>
+      {mode==="live" && <><label className="checkbox-label"><input type="checkbox" checked={recheck} onChange={e=>setRecheck(e.target.checked)}/> Recheck email on save</label>
+      <p className="quiet">Syntax and domain MX checks do not establish that a mailbox exists.</p></>}
     </div>
     <div className="editor-section"><h3>Buyer classification</h3>
       {old && <button type="button" className="button secondary" disabled={busy} onClick={()=>void classifyLead()}>Suggest classification</button>}
       <div className="form-grid"><Select label="Classification" value={lead.classification} onChange={s=>change("classification",s)} options={["Business","Individual","Unclear"]}/><Select label="Buyer type" value={lead.buyerType} onChange={s=>change("buyerType",s)} options={buyerTypes}/></div>
       <Area label="Classification rationale" value={lead.rationale} onChange={s=>change("rationale",s)}/>
-      <label className="checkbox-label"><input type="checkbox" checked={lead.reviewed} onChange={e=>change("reviewed",e.target.checked)}/> I reviewed the buyer and its contact details</label>
     </div>
+    <div className="review-actions">
+      <label className="checkbox-label"><input type="checkbox" checked={lead.reviewed} onChange={e=>change("reviewed",e.target.checked)}/> I reviewed the buyer and its contact details</label>
     {local&&<p role="alert" className="inline-error">{local}</p>}
     <button className="button primary" disabled={busy}>{busy?"Checking and saving…":"Save buyer lead"}</button>
+    </div>
   </form>;
 }
 
@@ -424,7 +462,7 @@ function Outreach({data,mode,selected,setSelected,run,busy,back,setNotice,setErr
         <section className="box">
           <div className="row-between"><h2>Campaign</h2>{campaign&&<button type="button" className="text-button" onClick={startCampaign}><Plus size={16}/> New campaign</button>}</div>
           <div className="form-stack">
-            <label className="field"><span>Saved campaigns</span><select value={saved} onChange={e=>{setSaved(e.target.value);}}><option value="">New campaign</option>{data.campaigns.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+            {data.campaigns.length > 0 && <label className="field"><span>Saved campaigns</span><select value={saved} onChange={e=>{setSaved(e.target.value);}}><option value="">New campaign</option>{data.campaigns.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
             {campaign ? <p className="quiet">Saved campaign · {campaign.name}</p> : <Field label="Campaign name" required value={name} onChange={setName}/>}
           </div>
         </section>
@@ -434,13 +472,18 @@ function Outreach({data,mode,selected,setSelected,run,busy,back,setNotice,setErr
           {!!eligible.length && <div className="recipients">{eligible.map(lead=><label key={lead.id} className="checkbox-label"><input type="checkbox" checked={selected.includes(lead.id)} onChange={e=>setSelected(e.target.checked?[...selected,lead.id]:selected.filter(id=>id!==lead.id))}/><span>{lead.company}<small>{readyContact(lead,data.suppression)?.email}</small></span></label>)}</div>}
         </section>
         <section className="box">
-          <h2>Message</h2>
+          <h2>Introduction</h2>
           {campaign ? <><p>{campaign.subject}</p><p className="mail-body">{campaign.message}</p></> : <div className="form-stack">
             <p className="quiet">Personalize with {"{{company}}"}, {"{{greeting}}"}, {"{{name}}"}, {"{{product}}"}, or {"{{city}}"}.</p>
             <Field label="Subject" required value={fields.subject} onChange={v=>change("subject",v)}/><Area label="Message" rows={7} value={fields.message} onChange={v=>change("message",v)}/>
+            <details className="fold" open={mode==="live"}>
+              <summary>Sender, address and opt-out</summary>
+              <div className="form-stack">
             <Field label="Sender identification" required value={fields.sender} onChange={v=>change("sender",v)}/>
             <Field label="Mailing address" required value={fields.address} onChange={v=>change("address",v)}/>
             <Area label="Opt-out text" value={fields.optout} onChange={v=>change("optout",v)}/>
+              </div>
+            </details>
             <button type="button" className="button secondary" disabled={busy} onClick={async()=>{try{await run("template",fields);setNotice("Email template saved.");}catch{}}}>Save as template</button>
           </div>}
         </section>
@@ -452,9 +495,9 @@ function Outreach({data,mode,selected,setSelected,run,busy,back,setNotice,setErr
             {mode==="demo" && <button type="button" className="button secondary" onClick={()=>void sample()}>Use sample PDF</button>}</div>}
           {(campaign || attachment) && <div className="file-row"><FileText size={20}/><span>{campaign?.filename || attachment?.name}</span><button type="button" className="text-button" onClick={()=>void openCatalog()}>Preview</button></div>}
         </section>
-        <section className="box preview-box"><h2>Recipient preview</h2>
+        <section className="box preview-box"><h2>{mode==="demo" ? "Simulation preview" : "Recipient preview"}</h2>
           {first && firstContact ? <><div className="mail-meta"><strong>To</strong><span>{firstContact.email}</span><strong>Subject</strong><span>{personalize(values.subject,first,firstContact)}</span></div><p className="mail-body">{personalize(values.message,first,firstContact)}</p><p className="mail-body">{[values.sender,values.address,values.optout].filter(Boolean).join("\n\n")}</p></> : <p>Choose a recipient to see the personalized message.</p>}
-          <button className="button primary" disabled={busy || !ready.length || (mode==="live" && !data.gmail)}>Review selected recipients <ArrowRight size={16}/></button>
+          <button className="button primary" disabled={busy || !(campaign || attachment) || !ready.length || (mode==="live" && !data.gmail)}>Review selected recipients <ArrowRight size={16}/></button>
         </section>
       </div>
     </form>}
